@@ -1,0 +1,297 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ClipboardList,
+  FolderOpen,
+  MessageCircle,
+  Save,
+  Sparkles,
+} from 'lucide-react';
+import { ChatAssistant } from './components/ChatAssistant';
+import { DraftsModal } from './components/DraftsModal';
+import { StepIndicator } from './components/StepIndicator';
+import { ActivitiesStep } from './components/steps/ActivitiesStep';
+import { ArlSignaturesStep } from './components/steps/ArlSignaturesStep';
+import { CompanyStep } from './components/steps/CompanyStep';
+import { PersonalStep } from './components/steps/PersonalStep';
+import { ReviewStep } from './components/steps/ReviewStep';
+import { createEmptyBitacora, createExampleBitacora } from './constants/defaults';
+import type { BitacoraData } from './types/bitacora';
+import type { StepDefinition } from './types/ui';
+import { generateBitacoraExcel } from './utils/excelGenerator';
+import {
+  loadCurrentBitacora,
+  loadSavedDrafts,
+  saveCurrentBitacora,
+  saveDraft,
+  deleteDraft,
+} from './utils/storage';
+import { normalizeBitacoraData, validateBitacora } from './utils/validators';
+import { confirmAction } from './utils/alerts';
+
+const STEPS: StepDefinition[] = [
+  { id: 'personal', label: 'Tus datos' },
+  { id: 'company', label: 'Empresa' },
+  { id: 'activities', label: 'Actividades' },
+  { id: 'arl', label: 'ARL y firmas' },
+  { id: 'review', label: 'Revisar y descargar' },
+];
+
+export function App() {
+  const [data, setData] = useState<BitacoraData>(
+    () => loadCurrentBitacora() ?? createEmptyBitacora()
+  );
+  const [drafts, setDrafts] = useState<BitacoraData[]>(() => loadSavedDrafts());
+  const [stepIndex, setStepIndex] = useState(0);
+  const [mode, setMode] = useState<'form' | 'chat'>('form');
+  const [isDraftsOpen, setIsDraftsOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveCurrentBitacora(data);
+  }, [data]);
+
+  const issues = useMemo(() => validateBitacora(data), [data]);
+  const bitacoraLabel = String(data.bitacoraNumber).padStart(2, '0');
+  const currentStep = STEPS[stepIndex];
+  const isLastStep = stepIndex === STEPS.length - 1;
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 3500);
+  };
+
+  const goToStep = (index: number) => {
+    setStepIndex(Math.min(Math.max(index, 0), STEPS.length - 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveDraft = () => {
+    const normalized = normalizeBitacoraData(data);
+    setData(normalized);
+    setDrafts(saveDraft(normalized));
+    showToast(`Bitácora N° ${bitacoraLabel} guardada. La encuentras en "Guardadas".`);
+  };
+
+  const handleDownload = async () => {
+    setIsExporting(true);
+    try {
+      const normalized = normalizeBitacoraData(data);
+      setData(normalized);
+      await generateBitacoraExcel(normalized);
+      showToast('Tu bitácora se descargó en Excel.');
+    } catch (error) {
+      console.error('Excel generation failed:', error);
+      showToast('No se pudo crear el Excel. Intenta de nuevo.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleLoadExample = async () => {
+    const confirmed = await confirmAction({
+      title: '¿Cargar bitácora de ejemplo?',
+      text: 'Se reemplazará lo que tienes escrito actualmente por un ejemplo.',
+      confirmText: 'Sí, cargar ejemplo',
+    });
+    if (!confirmed) return;
+    setData(createExampleBitacora());
+    goToStep(0);
+    showToast('Ejemplo cargado.');
+  };
+
+  const handleNewBlank = async () => {
+    const confirmed = await confirmAction({
+      title: '¿Empezar una bitácora nueva?',
+      text: 'Lo que tienes escrito se borrará si no lo guardaste antes.',
+      confirmText: 'Sí, empezar nueva',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    setData(createEmptyBitacora());
+    goToStep(0);
+    showToast('Bitácora nueva lista.');
+  };
+
+  const renderCurrentStep = () => {
+    switch (currentStep.id) {
+      case 'personal':
+        return <PersonalStep data={data} onChange={setData} />;
+      case 'company':
+        return <CompanyStep data={data} onChange={setData} />;
+      case 'activities':
+        return <ActivitiesStep data={data} onChange={setData} />;
+      case 'arl':
+        return <ArlSignaturesStep data={data} onChange={setData} />;
+      default:
+        return (
+          <ReviewStep
+            data={data}
+            issues={issues}
+            isExporting={isExporting}
+            onDownload={handleDownload}
+          />
+        );
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <img
+              src="/sena-logo.png"
+              alt="Logo SENA"
+              className="h-10 w-10 object-contain"
+            />
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">Mis bitácoras SENA</h1>
+              <p className="text-sm text-slate-500">Bitácora N° {bitacoraLabel}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsDraftsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <FolderOpen className="h-4 w-4" />
+              Guardadas ({drafts.length})
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveDraft}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              <Save className="h-4 w-4" />
+              Guardar
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setMode('form')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition cursor-pointer ${
+                mode === 'form'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <ClipboardList className="h-4 w-4" />
+              Formulario
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('chat')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition cursor-pointer ${
+                mode === 'chat'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <MessageCircle className="h-4 w-4" />
+              Asistente por chat
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            {mode === 'form'
+              ? 'Modo principal: llena cada sección a tu ritmo.'
+              : 'Modo opcional: responde preguntas y descarga el Excel al final.'}
+          </p>
+        </div>
+
+        {mode === 'chat' ? (
+          <ChatAssistant
+            data={data}
+            issues={issues}
+            isExporting={isExporting}
+            onChange={setData}
+            onDownload={handleDownload}
+            onSwitchToForm={() => {
+              setMode('form');
+              goToStep(STEPS.length - 1);
+            }}
+          />
+        ) : (
+          <>
+            <StepIndicator steps={STEPS} currentIndex={stepIndex} onSelect={goToStep} />
+
+            {renderCurrentStep()}
+
+            <footer className="mt-8 border-t border-slate-200 pt-5">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => goToStep(stepIndex - 1)}
+                  disabled={stepIndex === 0}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Anterior
+                </button>
+
+                {!isLastStep && (
+                  <button
+                    type="button"
+                    onClick={() => goToStep(stepIndex + 1)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 cursor-pointer"
+                  >
+                    Siguiente
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-5 flex justify-center gap-5 text-xs text-slate-500">
+                <button type="button" onClick={handleNewBlank} className="underline hover:text-slate-700 cursor-pointer">
+                  Empezar una bitácora nueva
+                </button>
+                <button type="button" onClick={handleLoadExample} className="underline hover:text-slate-700 cursor-pointer">
+                  Ver un ejemplo
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
+      </main>
+
+      {toast && (
+        <div className="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">
+          <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
+          {toast}
+        </div>
+      )}
+
+      <DraftsModal
+        isOpen={isDraftsOpen}
+        onClose={() => setIsDraftsOpen(false)}
+        drafts={drafts}
+        currentData={data}
+        onSelectDraft={(draft) => {
+          setData(draft);
+          goToStep(0);
+          showToast(`Bitácora N° ${String(draft.bitacoraNumber).padStart(2, '0')} cargada.`);
+        }}
+        onDeleteDraft={(id) => {
+          setDrafts(deleteDraft(id));
+          showToast('Borrador eliminado.');
+        }}
+        onImportJson={(imported) => {
+          setData(imported);
+          goToStep(0);
+          showToast('Copia de seguridad cargada correctamente.');
+        }}
+      />
+    </div>
+  );
+}
