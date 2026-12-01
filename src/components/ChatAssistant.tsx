@@ -468,56 +468,55 @@ export function ChatAssistant({
           : STATIC_CHAT_QUESTIONS.length + 1;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-2xl">
       {/* Chat header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-white">
-            <Bot className="h-5 w-5" />
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-slate-50 px-3.5 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white sm:h-9 sm:w-9">
+            <Bot className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Asistente interactivo</h2>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold text-slate-900">Asistente interactivo</h2>
             <p className="text-xs text-slate-500">
-              Responde las preguntas y al final descarga tu Excel · Paso {currentStepProgress} de{' '}
-              {totalSteps}
+              Paso {currentStepProgress} de {totalSteps}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {history.length > 0 && (
             <button
               type="button"
               onClick={handleUndoLastStep}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
               title="Volver a la pregunta anterior para corregir tu respuesta"
             >
               <Undo2 className="h-3.5 w-3.5" />
-              Devolver paso
+              Devolver
             </button>
           )}
           {phase.type === 'static' && data.apprentice.fullName && (
             <button
               type="button"
               onClick={handleSkipToActivities}
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+              className="min-h-[36px] rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
             >
-              Ir directo a actividades
+              A actividades
             </button>
           )}
           <button
             type="button"
             onClick={handleRestartChat}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reiniciar
+            <span className="hidden sm:inline">Reiniciar</span>
           </button>
         </div>
       </div>
 
       {/* Messages area */}
-      <div className="h-[460px] space-y-3.5 overflow-y-auto bg-slate-50/50 p-5">
+      <div className="h-[calc(100dvh-285px)] min-h-[320px] max-h-[520px] space-y-3 overflow-y-auto bg-slate-50/50 p-3.5 sm:h-[460px] sm:p-5">
         {messages.map((msg, msgIndex) => {
           const isBot = msg.sender === 'bot';
           const isLastUserMessage =
@@ -613,47 +612,49 @@ export function ChatAssistant({
 
       {/* Answer composer */}
       {phase.type !== 'done' && (
-        <div className="border-t border-slate-200 bg-white p-4">
+        <div className="border-t border-slate-200 bg-white p-3 sm:p-4">
           {currentPrompt.inputKind === 'choice' && currentPrompt.options ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex max-h-48 flex-col gap-2 overflow-y-auto sm:max-h-none sm:flex-row sm:flex-wrap">
               {currentPrompt.options.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => handleAnswer(opt.value, opt.label)}
-                  className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-left text-sm font-medium text-emerald-900 transition hover:bg-emerald-100 cursor-pointer"
+                  className="min-h-[44px] w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-left text-sm font-medium text-emerald-900 transition hover:bg-emerald-100 sm:w-auto cursor-pointer"
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input
                 type={currentPrompt.inputKind === 'date' ? 'date' : currentPrompt.inputKind}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={currentPrompt.placeholder ?? 'Escribe tu respuesta…'}
                 autoFocus
-                className="min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15"
+                className="min-h-[44px] w-full flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 sm:text-sm"
               />
-              {currentPrompt.optional && (
+              <div className="flex gap-2">
+                {currentPrompt.optional && (
+                  <button
+                    type="button"
+                    onClick={() => handleAnswer('', 'Sin observaciones')}
+                    className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 sm:flex-none cursor-pointer"
+                  >
+                    Omitir
+                  </button>
+                )}
                 <button
-                  type="button"
-                  onClick={() => handleAnswer('', 'Sin observaciones')}
-                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  type="submit"
+                  disabled={!inputValue.trim() && !currentPrompt.optional}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 sm:flex-none cursor-pointer"
                 >
-                  Omitir
+                  Enviar
+                  <Send className="h-4 w-4" />
                 </button>
-              )}
-              <button
-                type="submit"
-                disabled={!inputValue.trim() && !currentPrompt.optional}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
-              >
-                Enviar
-                <Send className="h-4 w-4" />
-              </button>
+              </div>
             </form>
           )}
         </div>

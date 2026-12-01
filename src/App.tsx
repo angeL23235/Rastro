@@ -139,71 +139,76 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3.5 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <img
               src="/sena-logo.png"
               alt="Logo SENA"
-              className="h-10 w-10 object-contain"
+              className="h-8 w-8 shrink-0 object-contain sm:h-10 sm:w-10"
             />
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">Mis bitácoras SENA</h1>
-              <p className="text-sm text-slate-500">Bitácora N° {bitacoraLabel}</p>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">
+                Mis bitácoras SENA
+              </h1>
+              <p className="text-xs text-slate-500 sm:text-sm">Bitácora N° {bitacoraLabel}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setIsDraftsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:px-3 sm:text-sm cursor-pointer"
             >
-              <FolderOpen className="h-4 w-4" />
-              Guardadas ({drafts.length})
+              <FolderOpen className="h-4 w-4 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Guardadas</span>
+              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                {drafts.length}
+              </span>
             </button>
             <button
               type="button"
               onClick={handleSaveDraft}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 sm:text-sm cursor-pointer"
             >
-              <Save className="h-4 w-4" />
+              <Save className="h-4 w-4 shrink-0" />
               Guardar
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+      <main className={`mx-auto max-w-4xl px-3.5 py-4 sm:px-6 sm:py-8 ${mode === 'form' ? 'pb-28 sm:pb-10' : 'pb-6 sm:pb-10'}`}>
+        <div className="mb-4 flex flex-col gap-2 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-white p-1 shadow-xs sm:inline-flex sm:w-auto">
             <button
               type="button"
               onClick={() => setMode('form')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition cursor-pointer ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition cursor-pointer ${
                 mode === 'form'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <ClipboardList className="h-4 w-4" />
+              <ClipboardList className="h-4 w-4 shrink-0" />
               Formulario
             </button>
             <button
               type="button"
               onClick={() => setMode('chat')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition cursor-pointer ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition cursor-pointer ${
                 mode === 'chat'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <MessageCircle className="h-4 w-4" />
-              Asistente por chat
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              Modo chat
             </button>
           </div>
 
-          <p className="text-xs text-slate-500">
+          <p className="hidden text-xs text-slate-500 sm:block">
             {mode === 'form'
               ? 'Modo principal: llena cada sección a tu ritmo.'
               : 'Modo opcional: responde preguntas y descarga el Excel al final.'}
@@ -228,37 +233,48 @@ export function App() {
 
             {renderCurrentStep()}
 
-            <footer className="mt-8 border-t border-slate-200 pt-5">
-              <div className="flex items-center justify-between gap-3">
+            {/* Utility links below content */}
+            <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-slate-500 sm:mt-8">
+              <button type="button" onClick={handleNewBlank} className="py-1 underline hover:text-slate-700 cursor-pointer">
+                Empezar una bitácora nueva
+              </button>
+              <button type="button" onClick={handleLoadExample} className="py-1 underline hover:text-slate-700 cursor-pointer">
+                Ver un ejemplo
+              </button>
+            </div>
+
+            {/* Sticky bottom navigation on mobile, normal footer on desktop */}
+            <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3.5 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur-xs sm:static sm:mt-6 sm:border-t sm:bg-transparent sm:px-0 sm:pt-5 sm:pb-0 sm:shadow-none">
+              <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => goToStep(stepIndex - 1)}
                   disabled={stepIndex === 0}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white sm:flex-none cursor-pointer disabled:cursor-not-allowed"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   Anterior
                 </button>
 
-                {!isLastStep && (
+                {!isLastStep ? (
                   <button
                     type="button"
                     onClick={() => goToStep(stepIndex + 1)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 cursor-pointer"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 sm:flex-none cursor-pointer"
                   >
                     Siguiente
                     <ArrowRight className="h-4 w-4" />
                   </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    disabled={isExporting}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 sm:hidden cursor-pointer"
+                  >
+                    {isExporting ? 'Preparando…' : 'Descargar Excel'}
+                  </button>
                 )}
-              </div>
-
-              <div className="mt-5 flex justify-center gap-5 text-xs text-slate-500">
-                <button type="button" onClick={handleNewBlank} className="underline hover:text-slate-700 cursor-pointer">
-                  Empezar una bitácora nueva
-                </button>
-                <button type="button" onClick={handleLoadExample} className="underline hover:text-slate-700 cursor-pointer">
-                  Ver un ejemplo
-                </button>
               </div>
             </footer>
           </>
@@ -266,9 +282,9 @@ export function App() {
       </main>
 
       {toast && (
-        <div className="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">
+        <div className="fixed right-3.5 bottom-20 left-3.5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg sm:right-5 sm:bottom-5 sm:left-auto sm:max-w-sm">
           <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
-          {toast}
+          <span>{toast}</span>
         </div>
       )}
 

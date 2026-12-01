@@ -59,7 +59,7 @@ export function PersonalStep({ data, onChange }: StepProps) {
           />
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <div className="mt-4 flex flex-col gap-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
           <p>
             Días de trabajo en este período: <strong>{businessDays.length}</strong>{' '}
             <span className="text-emerald-700">(sin fines de semana ni festivos)</span>
@@ -67,7 +67,7 @@ export function PersonalStep({ data, onChange }: StepProps) {
           <button
             type="button"
             onClick={goToNextQuincena}
-            className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+            className="min-h-[42px] w-full rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 sm:w-auto cursor-pointer"
           >
             Pasar a la siguiente quincena
           </button>

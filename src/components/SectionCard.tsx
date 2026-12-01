@@ -8,10 +8,10 @@ interface SectionCardProps {
 
 export function SectionCard({ title, description, children }: SectionCardProps) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <header className="mb-5">
-        <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
+      <header className="mb-4 sm:mb-5">
+        <h2 className="text-base font-semibold text-slate-900 sm:text-lg">{title}</h2>
+        {description && <p className="mt-1 text-xs text-slate-500 sm:text-sm">{description}</p>}
       </header>
       {children}
     </section>

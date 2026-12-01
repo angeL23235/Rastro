@@ -93,25 +93,25 @@ export function ActivitiesStep({ data, onChange }: StepProps) {
         title="Tus actividades"
         description="Cada tarjeta es un día (o un rango de días) de trabajo. Describe qué hiciste y qué evidencia quedó."
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
+        <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
           <p className="text-sm text-slate-700">
             <strong>{completedCount} de {data.activities.length}</strong> actividades completas
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
               type="button"
               onClick={createRowsForWorkDays}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 sm:w-auto cursor-pointer"
             >
-              <CalendarPlus className="h-4 w-4" />
-              Crear una fila por cada día de trabajo ({businessDays.length})
+              <CalendarPlus className="h-4 w-4 shrink-0" />
+              Crear por días de trabajo ({businessDays.length})
             </button>
             <button
               type="button"
               onClick={addActivity}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:w-auto cursor-pointer"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               Agregar actividad
             </button>
           </div>
