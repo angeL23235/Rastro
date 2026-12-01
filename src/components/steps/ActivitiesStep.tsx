@@ -93,8 +93,8 @@ export function ActivitiesStep({ data, onChange }: StepProps) {
         title="Tus actividades"
         description="Cada tarjeta es un día (o un rango de días) de trabajo. Describe qué hiciste y qué evidencia quedó."
       >
-        <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-          <p className="text-sm text-slate-700">
+        <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4 dark:bg-slate-800/60">
+          <p className="text-sm text-slate-700 dark:text-slate-200">
             <strong>{completedCount} de {data.activities.length}</strong> actividades completas
           </p>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -109,7 +109,7 @@ export function ActivitiesStep({ data, onChange }: StepProps) {
             <button
               type="button"
               onClick={addActivity}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:w-auto cursor-pointer"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:w-auto cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Plus className="h-4 w-4 shrink-0" />
               Agregar actividad
@@ -119,9 +119,11 @@ export function ActivitiesStep({ data, onChange }: StepProps) {
       </SectionCard>
 
       {data.activities.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-base font-medium text-slate-800">Aún no tienes actividades</p>
-          <p className="mt-1 text-sm text-slate-500">
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+          <p className="text-base font-medium text-slate-800 dark:text-slate-100">
+            Aún no tienes actividades
+          </p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Presiona <strong>"Crear una fila por cada día de trabajo"</strong> para empezar. Luego solo completa lo que hiciste cada día.
           </p>
         </div>

@@ -137,6 +137,13 @@ export function isBusinessDay(isoDate: string): boolean {
   return !isWeekend(isoDate) && getColombianHolidayName(isoDate) === null;
 }
 
+/** Weekend days inside a range that are not holidays (holidays are reported separately). */
+export function getWeekendWorkDays(startIso: string, endIso: string): string[] {
+  return getDateRangeIso(startIso, endIso).filter(
+    (iso) => isWeekend(iso) && getColombianHolidayName(iso) === null
+  );
+}
+
 export function getDateRangeIso(startIso: string, endIso: string): string[] {
   const start = parseIsoDate(startIso);
   const end = parseIsoDate(endIso);

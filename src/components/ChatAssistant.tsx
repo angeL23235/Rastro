@@ -17,13 +17,23 @@ import type { SelectOption } from '../types/ui';
 import {
   ARL_AND_CLOSING_QUESTIONS,
   buildHolidayFeedback,
+  buildWeekendFeedback,
   createDraftActivityFromChat,
   getFirstPersonVerbHint,
   getSuggestedNextBusinessDay,
   STATIC_CHAT_QUESTIONS,
   type ChatInputKind,
+  validateActivityDescription,
+  validateActivityEndDate,
+  validateActivityEvidence,
+  validateActivityObservations,
+  validateActivityStartDate,
 } from '../utils/chatFlow';
-import { formatDisplayDate, getBusinessDaysInRange } from '../utils/colombiaHolidays';
+import {
+  formatDisplayDate,
+  getBusinessDaysInRange,
+  parseIsoDate,
+} from '../utils/colombiaHolidays';
 import { confirmAction } from '../utils/alerts';
 import { CHATBOT_NAME } from '../constants/chatbot';
 import {
@@ -214,6 +224,42 @@ function getPromptForPhase(phase: ChatPhase, data: BitacoraData): {
   };
 }
 
+/** Returns why an answer is not acceptable for the current step, or null when it can be saved. */
+function getAnswerError(phase: ChatPhase, answer: string, data: BitacoraData): string | null {
+  if (!answer) return null;
+
+  const prompt = getPromptForPhase(phase, data);
+  if (
+    prompt.inputKind === 'choice' &&
+    prompt.options &&
+    !prompt.options.some((option) => option.value === answer)
+  ) {
+    return 'Elige una de las opciones disponibles.';
+  }
+  if (prompt.inputKind === 'date' && !parseIsoDate(answer)) {
+    return 'Escribe una fecha válida.';
+  }
+
+  switch (phase.type) {
+    case 'static':
+      return STATIC_CHAT_QUESTIONS[phase.index]?.validate?.(answer, data) ?? null;
+    case 'arl':
+      return ARL_AND_CLOSING_QUESTIONS[phase.index]?.validate?.(answer, data) ?? null;
+    case 'activity_start':
+      return validateActivityStartDate(answer, data);
+    case 'activity_end':
+      return validateActivityEndDate(answer, phase.startDate, data);
+    case 'activity_desc':
+      return validateActivityDescription(answer);
+    case 'activity_evidence':
+      return validateActivityEvidence(answer);
+    case 'activity_observations':
+      return validateActivityObservations(answer);
+    default:
+      return null;
+  }
+}
+
 export function ChatAssistant({
   data,
   issues,
@@ -293,6 +339,13 @@ export function ChatAssistant({
     const trimmed = rawAnswer.trim();
     if (!trimmed && !currentPrompt.optional) return;
 
+    // Reject invalid answers before saving history or data: the bot asks again on the same step
+    const answerError = getAnswerError(phase, trimmed, data);
+    if (answerError) {
+      setMessages((prev) => [...prev, botMessage(answerError, 'think')]);
+      return;
+    }
+
     // Save snapshot so the user can undo or edit the previous answer at any time
     setHistory((prev) => [
       ...prev,
@@ -350,10 +403,12 @@ export function ChatAssistant({
     }
 
     if (phase.type === 'activity_end') {
-      const endDate = trimmed < phase.startDate ? phase.startDate : trimmed;
+      const endDate = trimmed;
       const holidayNote = buildHolidayFeedback(phase.startDate, endDate);
-      const reaction: ChatReaction = holidayNote
-        ? { mood: 'shock', text: holidayNote }
+      const weekendNote = buildWeekendFeedback(phase.startDate, endDate);
+      const notes = [holidayNote, weekendNote].filter(Boolean).join(' ');
+      const reaction: ChatReaction = notes
+        ? { mood: holidayNote ? 'shock' : 'think', text: notes }
         : reactionForAnswer('activity_end', trimmed);
       advanceToPhase(
         { type: 'activity_desc', startDate: phase.startDate, endDate },
@@ -525,10 +580,10 @@ export function ChatAssistant({
         <div
           role="dialog"
           aria-label={`${CHATBOT_NAME}, asistente de bitácoras`}
-          className="animate-chatbot-pop fixed inset-x-2 z-50 flex max-h-[min(34rem,calc(100dvh-9.5rem-env(safe-area-inset-bottom,0px)))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-6 sm:bottom-28 sm:w-[420px] sm:max-w-[calc(100vw-3rem)] sm:max-h-[min(36rem,calc(100dvh-8rem))]"
+          className="animate-chatbot-pop fixed inset-x-2 z-50 flex max-h-[min(34rem,calc(100dvh-9.5rem-env(safe-area-inset-bottom,0px)))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-6 sm:bottom-28 sm:w-[420px] sm:max-w-[calc(100vw-3rem)] sm:max-h-[min(36rem,calc(100dvh-8rem))] dark:border-slate-700 dark:bg-slate-900"
         >
           {/* Chat header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-3 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-3 sm:px-4 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="relative shrink-0">
                 <img
@@ -537,11 +592,11 @@ export function ChatAssistant({
                   alt={`${CHATBOT_NAME} ${CHATBOT_MOOD_LABEL[conversationMood]}`}
                   className="animate-chatbot-mood h-9 w-9 rounded-full object-cover object-top ring-2 ring-emerald-500/30 sm:h-10 sm:w-10"
                 />
-                <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
               </div>
               <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold text-slate-900">{CHATBOT_NAME}</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{CHATBOT_NAME}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Paso {currentStepProgress} de {totalSteps}
                 </p>
               </div>
@@ -552,7 +607,7 @@ export function ChatAssistant({
                 <button
                   type="button"
                   onClick={handleUndoLastStep}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/60"
                   title="Volver a la pregunta anterior para corregir tu respuesta"
                 >
                   <Undo2 className="h-3.5 w-3.5" />
@@ -563,7 +618,7 @@ export function ChatAssistant({
                 <button
                   type="button"
                   onClick={handleSkipToActivities}
-                  className="min-h-[34px] rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  className="min-h-[34px] rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
                 >
                   A actividades
                 </button>
@@ -571,7 +626,7 @@ export function ChatAssistant({
               <button
                 type="button"
                 onClick={handleRestartChat}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 title="Reiniciar conversación"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -581,7 +636,7 @@ export function ChatAssistant({
                 onClick={() => setIsOpen(false)}
                 aria-label="Minimizar asistente"
                 title="Minimizar asistente"
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -589,7 +644,7 @@ export function ChatAssistant({
           </div>
 
           {/* Messages area */}
-          <div className="min-h-[260px] flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-3.5 sm:max-h-[420px] sm:p-4">
+          <div className="min-h-[260px] flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-3.5 sm:max-h-[420px] sm:p-4 dark:bg-slate-950/60">
             {messages.map((msg, msgIndex) => {
               const isBot = msg.sender === 'bot';
               const isLastUserMessage =
@@ -606,14 +661,14 @@ export function ChatAssistant({
                     <img
                       src={CHATBOT_MOOD_SRC[msg.mood ?? 'wave']}
                       alt={CHATBOT_NAME}
-                      className="h-7 w-7 shrink-0 rounded-full object-cover object-top ring-1 ring-slate-200"
+                      className="h-7 w-7 shrink-0 rounded-full object-cover object-top ring-1 ring-slate-200 dark:ring-slate-700"
                     />
                   )}
                   {isLastUserMessage && (
                     <button
                       type="button"
                       onClick={handleUndoLastStep}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 cursor-pointer dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                       title="Editar esta respuesta"
                     >
                       <Pencil className="h-3 w-3" />
@@ -623,15 +678,17 @@ export function ChatAssistant({
                   <div
                     className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${
                       isBot
-                        ? 'rounded-bl-sm border border-slate-200 bg-white text-slate-800'
+                        ? 'rounded-bl-sm border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
                         : 'rounded-br-sm bg-emerald-600 text-white'
                     }`}
                   >
                     <p className="whitespace-pre-line">{msg.text}</p>
-                    {msg.hint && <p className="mt-1 text-xs text-slate-500">{msg.hint}</p>}
+                    {msg.hint && (
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{msg.hint}</p>
+                    )}
                   </div>
                   {!isBot && (
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                       <User className="h-4 w-4" />
                     </div>
                   )}
@@ -641,18 +698,18 @@ export function ChatAssistant({
 
             {/* Final download card inside chat */}
             {phase.type === 'done' && (
-              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/70 dark:bg-emerald-950/40">
                 <div className="flex items-start gap-3">
                   {errorCount === 0 ? (
-                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   ) : (
-                    <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                    <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600 dark:text-amber-400" />
                   )}
                   <div className="flex-1">
-                    <h3 className="text-base font-semibold text-slate-900">
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                       Bitácora N° {String(data.bitacoraNumber).padStart(2, '0')} lista
                     </h3>
-                    <p className="mt-1 text-sm text-slate-700">
+                    <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
                       {errorCount === 0
                         ? 'Todos los datos obligatorios están completos.'
                         : `Hay ${errorCount} punto(s) por revisar (por ejemplo días hábiles faltantes o campos vacíos). Puedes revisarlos en el formulario o descargar el Excel de una vez.`}
@@ -674,7 +731,7 @@ export function ChatAssistant({
                           setIsOpen(false);
                           onSwitchToForm();
                         }}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
                         <SlidersHorizontal className="h-4 w-4" />
                         Revisar en formulario
@@ -690,7 +747,7 @@ export function ChatAssistant({
 
           {/* Answer composer */}
           {phase.type !== 'done' && (
-            <div className="border-t border-slate-200 bg-white p-3">
+            <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
               {currentPrompt.inputKind === 'choice' && currentPrompt.options ? (
                 <div className="flex max-h-40 flex-col gap-2 overflow-y-auto sm:flex-row sm:flex-wrap">
                   {currentPrompt.options.map((opt) => (
@@ -698,7 +755,7 @@ export function ChatAssistant({
                       key={opt.value}
                       type="button"
                       onClick={() => handleAnswer(opt.value, opt.label)}
-                      className="min-h-[40px] w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left text-sm font-medium text-emerald-900 transition hover:bg-emerald-100 sm:w-auto cursor-pointer"
+                      className="min-h-[40px] w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left text-sm font-medium text-emerald-900 transition hover:bg-emerald-100 sm:w-auto cursor-pointer dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
                     >
                       {opt.label}
                     </button>
@@ -712,14 +769,14 @@ export function ChatAssistant({
                     onChange={(e) => setInputValue(e.target.value)}
                     placeholder={currentPrompt.placeholder ?? 'Escribe tu respuesta…'}
                     autoFocus
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 sm:text-sm"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-400"
                   />
                   <div className="flex gap-2">
                     {currentPrompt.optional && (
                       <button
                         type="button"
                         onClick={() => handleAnswer('', 'Sin observaciones')}
-                        className="min-h-[40px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        className="min-h-[40px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                       >
                         Omitir
                       </button>
@@ -743,7 +800,7 @@ export function ChatAssistant({
       {/* Floating interactive avatar launcher */}
       <div className="fixed right-3 z-40 flex flex-col items-end gap-2 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-6 sm:flex-row sm:items-end sm:gap-2.5">
         {!isOpen && (
-          <div className="pointer-events-none max-w-[11.5rem] rounded-2xl rounded-br-sm border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-medium leading-snug text-slate-700 shadow-lg backdrop-blur-xs sm:max-w-none sm:px-3.5">
+          <div className="pointer-events-none max-w-[11.5rem] rounded-2xl rounded-br-sm border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-medium leading-snug text-slate-700 shadow-lg backdrop-blur-xs sm:max-w-none sm:px-3.5 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200">
             <span className="sm:hidden">¡Hola! Soy {CHATBOT_NAME}.</span>
             <span className="hidden sm:inline">
               ¡Hola! Soy {CHATBOT_NAME}. ¿Te ayudo con tu bitácora?
@@ -775,12 +832,12 @@ export function ChatAssistant({
             className={`animate-chatbot-mood relative h-full w-full rounded-full object-cover object-top shadow-xl ring-[3px] transition-all duration-300 ${
               isOpen
                 ? 'ring-emerald-500 brightness-95'
-                : 'ring-white group-hover:ring-indigo-300'
+                : 'ring-white group-hover:ring-indigo-300 dark:ring-slate-800'
             }`}
           />
           <span
             aria-hidden="true"
-            className={`absolute right-0.5 bottom-0.5 h-4 w-4 rounded-full ring-2 ring-white transition-colors ${
+            className={`absolute right-0.5 bottom-0.5 h-4 w-4 rounded-full ring-2 ring-white transition-colors dark:ring-slate-900 ${
               isOpen ? 'bg-slate-700' : 'bg-emerald-500'
             }`}
           />

@@ -18,9 +18,11 @@ interface SummaryItemProps {
 
 function SummaryItem({ label, value }: SummaryItemProps) {
   return (
-    <div className="rounded-xl bg-slate-50 px-4 py-3">
-      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-1 text-sm font-semibold text-slate-900">{value}</dd>
+    <div className="rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
+      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        {label}
+      </dt>
+      <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{value}</dd>
     </div>
   );
 }
@@ -69,15 +71,15 @@ export function ReviewStep({ data, issues, isExporting, onDownload }: ReviewStep
         }
       >
         {issues.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-xl bg-emerald-50 px-4 py-4 text-emerald-900">
-            <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
+          <div className="flex items-center gap-3 rounded-xl bg-emerald-50 px-4 py-4 text-emerald-900 dark:border dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <p className="text-sm font-medium">Todo está listo para descargar.</p>
           </div>
         ) : (
           <div className="space-y-5">
             {groupedIssues.map(([section, sectionIssues]) => (
               <div key={section}>
-                <h3 className="mb-2 text-sm font-semibold text-slate-800">{section}</h3>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">{section}</h3>
                 <ul className="space-y-2">
                   {sectionIssues.map((issue) => {
                     const isError = issue.severity === 'error';
@@ -86,10 +88,18 @@ export function ReviewStep({ data, issues, isExporting, onDownload }: ReviewStep
                       <li
                         key={issue.id}
                         className={`flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm ${
-                          isError ? 'bg-rose-50 text-rose-900' : 'bg-amber-50 text-amber-900'
+                          isError
+                            ? 'bg-rose-50 text-rose-900 dark:border dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200'
+                            : 'bg-amber-50 text-amber-900 dark:border dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200'
                         }`}
                       >
-                        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${isError ? 'text-rose-600' : 'text-amber-600'}`} />
+                        <Icon
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            isError
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        />
                         <div>
                           <p>{issue.message}</p>
                           {issue.suggestion && (
@@ -106,8 +116,8 @@ export function ReviewStep({ data, issues, isExporting, onDownload }: ReviewStep
         )}
       </SectionCard>
 
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
-        <p className="text-sm text-emerald-900">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-900/70 dark:bg-emerald-950/40">
+        <p className="text-sm text-emerald-900 dark:text-emerald-200">
           {errorCount === 0
             ? 'Cuando estés listo, descarga tu bitácora.'
             : 'Te recomendamos corregir los pendientes antes de descargar.'}

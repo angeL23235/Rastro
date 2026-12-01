@@ -2,10 +2,10 @@ import { useId } from 'react';
 import type { SelectOption } from '../types/ui';
 import { toUpperSpanish } from '../utils/text';
 
-const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-slate-800';
+const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-slate-800 dark:text-slate-200';
 const CONTROL_CLASS =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15';
-const HINT_CLASS = 'mt-1.5 text-xs text-slate-500';
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20';
+const HINT_CLASS = 'mt-1.5 text-xs text-slate-500 dark:text-slate-400';
 
 interface BaseFieldProps {
   label: string;

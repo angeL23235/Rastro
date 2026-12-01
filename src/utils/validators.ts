@@ -5,9 +5,19 @@ import {
   getBusinessDaysInRange,
   getColombianHolidayName,
   getDateRangeIso,
-  isWeekend,
+  getWeekendWorkDays,
   parseIsoDate,
 } from './colombiaHolidays';
+
+const EMAIL_PATTERN = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+const NIT_PATTERN = /^\d{6,10}(-\d)?$/;
+const PERSON_NAME_PATTERN = /^[\p{L}\s'-]+$/u;
+// Markup/script characters and control chars: never valid in a bitácora text field.
+const UNSAFE_MARKUP_PATTERN = /[\u0000-\u001F<>{}\\]|javascript:/i;
+// Leading =, +, -, @ are read as formulas when the value is exported to Excel.
+const SPREADSHEET_FORMULA_PREFIX_PATTERN = /^[=+\-@]/;
+const REPEATED_CHAR_PATTERN = /(.)\1{4,}/u;
+const CONSONANT_RUN_PATTERN = /[bcdfghjklmnpqrstvwxyzñ]{6,}/i;
 
 const NOUN_OPENING_PATTERNS = [
   /^(inducci[oó]n|aprendizaje|elaboraci[oó]n|observaci[oó]n|realizaci[oó]n|seguimiento|apoyo|cierre|final|diligenciamiento|procesamiento|consolidaci[oó]n|actualizaci[oó]n|registro|revisi[oó]n|generaci[oó]n|toma|manejo)\b/i,
@@ -74,6 +84,110 @@ function looksLikeFirstPersonAction(description: string): boolean {
 
   // Regular Spanish preterite 1st person singular ends in -é or -í (e.g., realicé, aprendí, ejecuté)
   return /[éí]$/.test(candidate) && candidate.length >= 3;
+}
+
+/* ---------- Field-level answer validators (used by the chatbot and reusable by forms) ---------- */
+
+export function containsUnsafeContent(value: string): boolean {
+  const trimmed = value.trim();
+  return UNSAFE_MARKUP_PATTERN.test(trimmed) || SPREADSHEET_FORMULA_PREFIX_PATTERN.test(trimmed);
+}
+
+export function looksLikeGibberish(value: string): boolean {
+  return REPEATED_CHAR_PATTERN.test(value) || CONSONANT_RUN_PATTERN.test(value);
+}
+
+export function isValidEmail(value: string): boolean {
+  return EMAIL_PATTERN.test(value.trim());
+}
+
+export function isEmailInDomain(value: string, domains: string[]): boolean {
+  const domain = value.trim().split('@')[1]?.toLowerCase() ?? '';
+  return domains.some((allowed) => domain === allowed || domain.endsWith(`.${allowed}`));
+}
+
+export function isValidColombianPhone(value: string): boolean {
+  return /^(\+?57)?\d{7,10}$/.test(value.replace(/[\s-]/g, ''));
+}
+
+export function isValidNit(value: string): boolean {
+  return NIT_PATTERN.test(value.replace(/[\s.]/g, ''));
+}
+
+export function isValidPersonFullName(value: string): boolean {
+  const trimmed = value.trim();
+  return PERSON_NAME_PATTERN.test(trimmed) && trimmed.split(/\s+/).length >= 2;
+}
+
+export function isIsoDateInRange(value: string, startIso: string, endIso: string): boolean {
+  return parseIsoDate(value) !== null && value >= startIso && value <= endIso;
+}
+
+export function getTextError(
+  value: string,
+  rules: { label: string; min: number; max: number }
+): string | null {
+  const trimmed = value.trim();
+  if (trimmed.length < rules.min) {
+    return `${rules.label} debe tener al menos ${rules.min} caracteres.`;
+  }
+  if (trimmed.length > rules.max) {
+    return `${rules.label} no puede superar ${rules.max} caracteres.`;
+  }
+  if (!/\p{L}/u.test(trimmed)) {
+    return `${rules.label} debe contener letras.`;
+  }
+  if (containsUnsafeContent(trimmed)) {
+    return `${rules.label} contiene caracteres no permitidos (< > { } \\) o empieza con = + - @.`;
+  }
+  if (looksLikeGibberish(trimmed)) {
+    return `${rules.label} no parece un texto válido. Escríbelo con palabras reales.`;
+  }
+  return null;
+}
+
+export function getPersonNameError(value: string, label: string): string | null {
+  if (!isValidPersonFullName(value)) {
+    return `${label} debe tener al menos dos palabras y solo letras (ej.: Juliana Palacios Ruiz).`;
+  }
+  if (looksLikeGibberish(value)) {
+    return `${label} no parece un nombre válido.`;
+  }
+  return null;
+}
+
+export function getEmailError(value: string, label: string, allowedDomains?: string[]): string | null {
+  if (!isValidEmail(value)) {
+    return `${label} no es un correo válido (ej.: nombre@dominio.com).`;
+  }
+  if (allowedDomains && !isEmailInDomain(value, allowedDomains)) {
+    return `${label} debe terminar en ${allowedDomains.map((domain) => `@${domain}`).join(' o ')}.`;
+  }
+  return null;
+}
+
+export function getPhoneError(value: string, label: string): string | null {
+  return isValidColombianPhone(value)
+    ? null
+    : `${label} debe tener entre 7 y 10 dígitos, sin letras (ej.: 3001234567).`;
+}
+
+export function getNumericIdError(value: string, label: string, minDigits: number, maxDigits: number): string | null {
+  const digits = value.replace(/[\s.]/g, '');
+  const isValid = /^\d+$/.test(digits) && digits.length >= minDigits && digits.length <= maxDigits;
+  return isValid ? null : `${label} debe tener entre ${minDigits} y ${maxDigits} números, sin letras.`;
+}
+
+export function getNitError(value: string, label: string): string | null {
+  return isValidNit(value)
+    ? null
+    : `${label} debe tener solo números, con el dígito de verificación opcional (ej.: 800072618-1).`;
+}
+
+export function getFirstPersonVerbError(value: string): string | null {
+  return looksLikeFirstPersonAction(value)
+    ? null
+    : 'La descripción debe empezar con un verbo en primera persona (ej.: "Realicé...", "Elaboré...").';
 }
 
 export function validateBitacora(data: BitacoraData): ValidationIssue[] {
@@ -213,6 +327,7 @@ export function validateBitacora(data: BitacoraData): ValidationIssue[] {
   }
 
   const coveredDates = new Set<string>();
+  const weekendDates = new Set<string>();
   const normalizedDescriptions = new Map<string, number[]>();
 
   data.activities.forEach((act, index) => {
@@ -310,7 +425,6 @@ export function validateBitacora(data: BitacoraData): ValidationIssue[] {
       }
 
       const rangeDates = getDateRangeIso(act.startDate, act.endDate);
-      const isSingleDay = rangeDates.length === 1;
       for (const iso of rangeDates) {
         coveredDates.add(iso);
         const holidayName = getColombianHolidayName(iso);
@@ -322,17 +436,26 @@ export function validateBitacora(data: BitacoraData): ValidationIssue[] {
             message: `${rowLabel}: incluye el día festivo oficial en Colombia ${formatDisplayDate(iso)} (${holidayName}).`,
             suggestion: 'Ajusta la fecha de inicio/fin para excluir días festivos.',
           });
-        } else if (isSingleDay && isWeekend(iso)) {
-          issues.push({
-            id: `act-weekend-${act.id}-${iso}`,
-            severity: 'warning',
-            section: 'Fechas y Festivos',
-            message: `${rowLabel}: la fecha ${formatDisplayDate(iso)} corresponde a fin de semana.`,
-          });
         }
+      }
+      for (const iso of getWeekendWorkDays(act.startDate, act.endDate)) {
+        weekendDates.add(iso);
       }
     }
   });
+
+  // Weekend work is allowed but must be confirmed: one non-blocking warning per bitácora
+  if (weekendDates.size > 0) {
+    const weekendList = Array.from(weekendDates).sort().map(formatDisplayDate).join(', ');
+    issues.push({
+      id: 'weekend-work',
+      severity: 'warning',
+      section: 'Fechas y Festivos',
+      message: `Hay actividades en fin de semana: ${weekendList}.`,
+      suggestion:
+        'Confirma que ese trabajo fue acordado con tu empresa. No afecta la cobertura de días hábiles.',
+    });
+  }
 
   // Duplicate descriptions check (feedback B01: B59, B63, B64)
   for (const [, rowNumbers] of normalizedDescriptions.entries()) {
@@ -357,11 +480,11 @@ export function validateBitacora(data: BitacoraData): ValidationIssue[] {
       const extra = missingDays.length > 6 ? ` (+${missingDays.length - 6} más)` : '';
       issues.push({
         id: 'missing-business-days',
-        severity: 'error',
+        severity: 'warning',
         section: 'Cobertura de Días',
-        message: `Faltan ${missingDays.length} día(s) hábil(es) del período sin actividad registrada: ${formattedMissing}${extra}.`,
+        message: `Hay ${missingDays.length} día(s) hábil(es) del período sin cubrir: ${formattedMissing}${extra}.`,
         suggestion:
-          'Agrega actividad(es) que cubran todos los días hábiles del período (excluyendo fines de semana y festivos).',
+          'Si hiciste la misma actividad varios días, puedes ampliar su fecha de fin para cubrir ese rango, o agregar nuevas actividades si corresponde.',
       });
     }
   }

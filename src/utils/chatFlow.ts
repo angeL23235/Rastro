@@ -24,8 +24,19 @@ import {
   getBusinessDaysInRange,
   getColombianHolidayName,
   getDateRangeIso,
+  getWeekendWorkDays,
 } from './colombiaHolidays';
 import { capitalizeFirst, toUpperSpanish } from './text';
+import {
+  getEmailError,
+  getFirstPersonVerbError,
+  getNitError,
+  getNumericIdError,
+  getPersonNameError,
+  getPhoneError,
+  getTextError,
+  isIsoDateInRange,
+} from './validators';
 
 export type ChatInputKind = 'text' | 'date' | 'email' | 'tel' | 'choice' | 'done';
 
@@ -40,6 +51,8 @@ export interface ChatQuestion {
   currentValue?: (data: BitacoraData) => string;
   applyAnswer: (data: BitacoraData, answer: string) => BitacoraData;
   shouldSkip?: (data: BitacoraData) => boolean;
+  /** Returns a user-facing error message when the answer is not acceptable, or null when valid. */
+  validate?: (answer: string, data: BitacoraData) => string | null;
 }
 
 export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
@@ -50,6 +63,10 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: 6',
     currentValue: (d) => String(d.bitacoraNumber),
+    validate: (answer) =>
+      /^\d{1,2}$/.test(answer) && Number(answer) >= 1 && Number(answer) <= 24
+        ? null
+        : 'El número de bitácora debe estar entre 1 y 24.',
     applyAnswer: (d, ans) => ({
       ...d,
       bitacoraNumber: Math.max(1, Math.min(24, parseInt(ans, 10) || d.bitacoraNumber)),
@@ -67,6 +84,10 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     prompt: '¿Y hasta qué fecha va este período?',
     inputKind: 'date',
     currentValue: (d) => d.periodEnd,
+    validate: (answer, d) =>
+      answer < d.periodStart
+        ? 'La fecha de fin no puede ser anterior a la de inicio del período.'
+        : null,
     applyAnswer: (d, ans) => ({ ...d, periodEnd: ans }),
   },
   {
@@ -76,6 +97,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Daniela Andrea Gómez Cartagena',
     currentValue: (d) => d.apprentice.fullName,
+    validate: (answer) => getPersonNameError(answer, 'El nombre completo'),
     applyAnswer: (d, ans) => {
       const upper = toUpperSpanish(ans.trim());
       return {
@@ -102,6 +124,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: 1032012964',
     currentValue: (d) => d.apprentice.documentNumber,
+    validate: (answer) => getNumericIdError(answer, 'El número de documento', 6, 11),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, documentNumber: ans.trim() },
@@ -113,6 +136,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'tel',
     placeholder: 'Ej.: 3242116308',
     currentValue: (d) => d.apprentice.phone,
+    validate: (answer) => getPhoneError(answer, 'El teléfono'),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, phone: ans.trim() },
@@ -124,6 +148,8 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'email',
     placeholder: 'nombre@soy.sena.edu.co',
     currentValue: (d) => d.apprentice.institutionalEmail,
+    validate: (answer) =>
+      getEmailError(answer, 'El correo institucional', ['sena.edu.co']),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, institutionalEmail: ans.trim() },
@@ -135,6 +161,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'email',
     placeholder: 'nombre@gmail.com',
     currentValue: (d) => d.apprentice.personalEmail,
+    validate: (answer) => getEmailError(answer, 'El correo personal'),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, personalEmail: ans.trim() },
@@ -146,6 +173,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Calle 34B 133-173',
     currentValue: (d) => d.apprentice.address,
+    validate: (answer) => getTextError(answer, { label: 'La dirección', min: 5, max: 120 }),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, address: ans.trim() },
@@ -157,6 +185,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: 3147215',
     currentValue: (d) => d.apprentice.groupNumber,
+    validate: (answer) => getNumericIdError(answer, 'El número de ficha', 6, 8),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, groupNumber: ans.trim() },
@@ -168,6 +197,8 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Tecnología en Gestión de la Producción Industrial',
     currentValue: (d) => d.apprentice.trainingProgram,
+    validate: (answer) =>
+      getTextError(answer, { label: 'El programa de formación', min: 8, max: 150 }),
     applyAnswer: (d, ans) => ({
       ...d,
       apprentice: { ...d.apprentice, trainingProgram: toUpperSpanish(ans.trim()) },
@@ -202,6 +233,8 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Chamela S.A.S.',
     currentValue: (d) => d.company.name,
+    validate: (answer) =>
+      getTextError(answer, { label: 'El nombre de la empresa', min: 3, max: 120 }),
     applyAnswer: (d, ans) => ({
       ...d,
       company: { ...d.company, name: toUpperSpanish(ans.trim()) },
@@ -213,6 +246,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: 800072618-1',
     currentValue: (d) => d.company.nit,
+    validate: (answer) => getNitError(answer, 'El NIT'),
     applyAnswer: (d, ans) => ({
       ...d,
       company: { ...d.company, nit: ans.trim() },
@@ -224,6 +258,8 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Cl. 29D #55-173, Medellín',
     currentValue: (d) => d.company.address,
+    validate: (answer) =>
+      getTextError(answer, { label: 'La dirección de la empresa', min: 8, max: 150 }),
     applyAnswer: (d, ans) => ({
       ...d,
       company: { ...d.company, address: ans.trim() },
@@ -236,6 +272,8 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Juliana Palacios Ruiz',
     currentValue: (d) => d.supervisor.fullName,
+    validate: (answer) =>
+      getPersonNameError(answer, 'El nombre del jefe o supervisor'),
     applyAnswer: (d, ans) => {
       const upper = toUpperSpanish(ans.trim());
       return {
@@ -251,6 +289,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Directora de producción',
     currentValue: (d) => d.supervisor.role,
+    validate: (answer) => getTextError(answer, { label: 'El cargo', min: 3, max: 80 }),
     applyAnswer: (d, ans) => ({
       ...d,
       supervisor: { ...d.supervisor, role: ans.trim() },
@@ -262,6 +301,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'tel',
     placeholder: 'Ej.: 3005965947',
     currentValue: (d) => d.supervisor.phone,
+    validate: (answer) => getPhoneError(answer, 'El teléfono del jefe'),
     applyAnswer: (d, ans) => ({
       ...d,
       supervisor: { ...d.supervisor, phone: ans.trim() },
@@ -273,6 +313,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'email',
     placeholder: 'jefe@empresa.com',
     currentValue: (d) => d.supervisor.email,
+    validate: (answer) => getEmailError(answer, 'El correo del jefe'),
     applyAnswer: (d, ans) => ({
       ...d,
       supervisor: { ...d.supervisor, email: ans.trim() },
@@ -284,6 +325,7 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Emerio Correa Correa',
     currentValue: (d) => d.instructor.fullName,
+    validate: (answer) => getPersonNameError(answer, 'El nombre del instructor'),
     applyAnswer: (d, ans) => {
       const upper = toUpperSpanish(ans.trim());
       return {
@@ -299,6 +341,8 @@ export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
     inputKind: 'email',
     placeholder: 'instructor@sena.edu.co',
     currentValue: (d) => d.instructor.email,
+    validate: (answer) =>
+      getEmailError(answer, 'El correo del instructor', ['sena.edu.co']),
     applyAnswer: (d, ans) => ({
       ...d,
       instructor: { ...d.instructor, email: ans.trim() },
@@ -369,6 +413,8 @@ export const ARL_AND_CLOSING_QUESTIONS: ChatQuestion[] = [
     inputKind: 'text',
     placeholder: 'Ej.: Realizo labores administrativas en oficina sin riesgo mecánico.',
     currentValue: (d) => d.arl.eppJustification,
+    validate: (answer) =>
+      getTextError(answer, { label: 'La justificación', min: 10, max: 300 }),
     shouldSkip: (d) => d.arl.hasEpp === 'SI',
     applyAnswer: (d, ans) => ({
       ...d,
@@ -380,6 +426,10 @@ export const ARL_AND_CLOSING_QUESTIONS: ChatQuestion[] = [
     prompt: 'Por último, ¿en qué fecha vas a entregar esta bitácora?',
     inputKind: 'date',
     currentValue: (d) => d.signatures.deliveryDate,
+    validate: (answer, d) =>
+      answer < d.periodEnd
+        ? 'La fecha de entrega no puede ser anterior al fin del período.'
+        : null,
     applyAnswer: (d, ans) => ({
       ...d,
       signatures: {
@@ -392,6 +442,46 @@ export const ARL_AND_CLOSING_QUESTIONS: ChatQuestion[] = [
     }),
   },
 ];
+
+function getDateInPeriodError(answer: string, label: string, data: BitacoraData): string | null {
+  if (isIsoDateInRange(answer, data.periodStart, data.periodEnd)) return null;
+  return `${label} debe estar dentro del período (${formatDisplayDate(data.periodStart)} a ${formatDisplayDate(data.periodEnd)}).`;
+}
+
+export function validateActivityStartDate(answer: string, data: BitacoraData): string | null {
+  return getDateInPeriodError(answer, 'La fecha de inicio', data);
+}
+
+export function validateActivityEndDate(
+  answer: string,
+  startDate: string,
+  data: BitacoraData
+): string | null {
+  if (answer < startDate) return 'La fecha de fin no puede ser anterior a la de inicio.';
+  return getDateInPeriodError(answer, 'La fecha de fin', data);
+}
+
+export function validateActivityDescription(answer: string): string | null {
+  return (
+    getTextError(answer, { label: 'La descripción', min: 15, max: 400 }) ??
+    getFirstPersonVerbError(answer)
+  );
+}
+
+export function validateActivityEvidence(answer: string): string | null {
+  return getTextError(answer, { label: 'La evidencia', min: 8, max: 250 });
+}
+
+export function validateActivityObservations(answer: string): string | null {
+  return getTextError(answer, { label: 'La observación', min: 5, max: 400 });
+}
+
+export function buildWeekendFeedback(startDate: string, endDate: string): string | null {
+  const weekendDays = getWeekendWorkDays(startDate, endDate);
+  if (weekendDays.length === 0) return null;
+  const formatted = weekendDays.map(formatDisplayDate).join(', ');
+  return `Ojo: ese rango incluye fin de semana (${formatted}). Confirma que fue acordado con tu empresa.`;
+}
 
 export function buildHolidayFeedback(startDate: string, endDate: string): string | null {
   const range = getDateRangeIso(startDate, endDate);

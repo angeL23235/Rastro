@@ -37,7 +37,7 @@ function SignatureField({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 p-4">
+    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 dark:bg-slate-800/30">
       <TextField
         label={title}
         placeholder="NOMBRE COMPLETO"
@@ -47,7 +47,7 @@ function SignatureField({
       />
       <div className="mt-3">
         {imageUrl ? (
-          <div className="relative flex h-20 items-center justify-center rounded-lg border border-slate-200 bg-white p-2">
+          <div className="relative flex h-20 items-center justify-center rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700">
             <img src={imageUrl} alt={`Firma: ${title}`} className="max-h-full max-w-full object-contain" />
             <button
               type="button"
@@ -59,7 +59,7 @@ function SignatureField({
             </button>
           </div>
         ) : (
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-600 hover:border-emerald-400 hover:text-emerald-700">
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-600 hover:border-emerald-400 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400">
             <Upload className="h-4 w-4" />
             Subir firma (opcional)
             <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={handleFileChange} />
