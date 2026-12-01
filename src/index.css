@@ -13,3 +13,53 @@ select,
 textarea {
   touch-action: manipulation;
 }
+
+@keyframes chatbot-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes chatbot-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-chatbot-float {
+  animation: chatbot-float 3.2s ease-in-out infinite;
+}
+
+.animate-chatbot-pop {
+  animation: chatbot-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes chatbot-mood {
+  from {
+    transform: scale(0.82);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.animate-chatbot-mood {
+  animation: chatbot-mood 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-chatbot-float,
+  .animate-chatbot-pop,
+  .animate-chatbot-mood {
+    animation: none;
+  }
+}

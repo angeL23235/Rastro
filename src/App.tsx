@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  ClipboardList,
+  FileUp,
   FolderOpen,
-  MessageCircle,
   Save,
   Sparkles,
 } from 'lucide-react';
@@ -20,6 +20,7 @@ import { createEmptyBitacora, createExampleBitacora } from './constants/defaults
 import type { BitacoraData } from './types/bitacora';
 import type { StepDefinition } from './types/ui';
 import { generateBitacoraExcel } from './utils/excelGenerator';
+import { importBitacoraFromExcel } from './utils/excelImporter';
 import {
   loadCurrentBitacora,
   loadSavedDrafts,
@@ -28,7 +29,7 @@ import {
   deleteDraft,
 } from './utils/storage';
 import { normalizeBitacoraData, validateBitacora } from './utils/validators';
-import { confirmAction } from './utils/alerts';
+import { chooseExcelImportMode, confirmAction } from './utils/alerts';
 
 const STEPS: StepDefinition[] = [
   { id: 'personal', label: 'Tus datos' },
@@ -44,10 +45,11 @@ export function App() {
   );
   const [drafts, setDrafts] = useState<BitacoraData[]>(() => loadSavedDrafts());
   const [stepIndex, setStepIndex] = useState(0);
-  const [mode, setMode] = useState<'form' | 'chat'>('form');
   const [isDraftsOpen, setIsDraftsOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isImportingExcel, setIsImportingExcel] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const excelInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     saveCurrentBitacora(data);
@@ -115,6 +117,38 @@ export function App() {
     showToast('Bitácora nueva lista.');
   };
 
+  const handleImportExcelFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const choice = await chooseExcelImportMode(file.name);
+    if (choice === 'cancel') return;
+
+    setIsImportingExcel(true);
+    try {
+      const advanceToNextQuincena = choice === 'next_quincena';
+      const result = await importBitacoraFromExcel(file, { advanceToNextQuincena });
+      setData(result.bitacora);
+      if (advanceToNextQuincena) {
+        goToStep(2); // Jump straight to Activities step!
+        showToast(
+          `Datos copiados desde Bitácora N° ${String(result.sourceNumber).padStart(2, '0')}. Lista la N° ${String(result.bitacora.bitacoraNumber).padStart(2, '0')} para llenar actividades.`
+        );
+      } else {
+        goToStep(0);
+        showToast(
+          `Bitácora N° ${String(result.sourceNumber).padStart(2, '0')} cargada con ${result.importedActivitiesCount} actividad(es).`
+        );
+      }
+    } catch (error) {
+      console.error('Excel import failed:', error);
+      showToast('No se pudo leer ese Excel. Verifica que sea un archivo .xlsx de bitácora SENA.');
+    } finally {
+      setIsImportingExcel(false);
+    }
+  };
+
   const renderCurrentStep = () => {
     switch (currentStep.id) {
       case 'personal':
@@ -179,110 +213,96 @@ export function App() {
         </div>
       </header>
 
-      <main className={`mx-auto max-w-4xl px-3.5 py-4 sm:px-6 sm:py-8 ${mode === 'form' ? 'pb-28 sm:pb-10' : 'pb-6 sm:pb-10'}`}>
-        <div className="mb-4 flex flex-col gap-2 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-white p-1 shadow-xs sm:inline-flex sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setMode('form')}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition cursor-pointer ${
-                mode === 'form'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <ClipboardList className="h-4 w-4 shrink-0" />
-              Formulario
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('chat')}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition cursor-pointer ${
-                mode === 'chat'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <MessageCircle className="h-4 w-4 shrink-0" />
-              Modo chat
-            </button>
+      <main className="mx-auto max-w-4xl px-3.5 py-4 pb-28 sm:px-6 sm:py-8 sm:pb-10">
+        {/* Quick import from existing Excel bitácora */}
+        <div className="mb-4 flex flex-col gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-emerald-950">
+              ¿Ya tienes una bitácora anterior en Excel?
+            </p>
+            <p className="text-xs text-emerald-800">
+              Súbela para copiar tus datos repetitivos y llenar solo las actividades nuevas.
+            </p>
           </div>
-
-          <p className="hidden text-xs text-slate-500 sm:block">
-            {mode === 'form'
-              ? 'Modo principal: llena cada sección a tu ritmo.'
-              : 'Modo opcional: responde preguntas y descarga el Excel al final.'}
-          </p>
+          <input
+            ref={excelInputRef}
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            onChange={handleImportExcelFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={isImportingExcel}
+            onClick={() => excelInputRef.current?.click()}
+            className="inline-flex min-h-[42px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60 sm:w-auto cursor-pointer"
+          >
+            <FileUp className="h-4 w-4 shrink-0" />
+            {isImportingExcel ? 'Leyendo Excel…' : 'Cargar Excel anterior'}
+          </button>
         </div>
 
-        {mode === 'chat' ? (
-          <ChatAssistant
-            data={data}
-            issues={issues}
-            isExporting={isExporting}
-            onChange={setData}
-            onDownload={handleDownload}
-            onSwitchToForm={() => {
-              setMode('form');
-              goToStep(STEPS.length - 1);
-            }}
-          />
-        ) : (
-          <>
-            <StepIndicator steps={STEPS} currentIndex={stepIndex} onSelect={goToStep} />
+        <StepIndicator steps={STEPS} currentIndex={stepIndex} onSelect={goToStep} />
 
-            {renderCurrentStep()}
+        {renderCurrentStep()}
 
-            {/* Utility links below content */}
-            <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-slate-500 sm:mt-8">
-              <button type="button" onClick={handleNewBlank} className="py-1 underline hover:text-slate-700 cursor-pointer">
-                Empezar una bitácora nueva
+        {/* Utility links below content */}
+        <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-slate-500 sm:mt-8">
+          <button type="button" onClick={handleNewBlank} className="py-1 underline hover:text-slate-700 cursor-pointer">
+            Empezar una bitácora nueva
+          </button>
+          <button type="button" onClick={handleLoadExample} className="py-1 underline hover:text-slate-700 cursor-pointer">
+            Ver un ejemplo
+          </button>
+        </div>
+
+        {/* Sticky bottom navigation on mobile, normal footer on desktop */}
+        <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3.5 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur-xs sm:static sm:mt-6 sm:border-t sm:bg-transparent sm:px-0 sm:pt-5 sm:pb-0 sm:shadow-none">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => goToStep(stepIndex - 1)}
+              disabled={stepIndex === 0}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white sm:flex-none cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Anterior
+            </button>
+
+            {!isLastStep ? (
+              <button
+                type="button"
+                onClick={() => goToStep(stepIndex + 1)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 sm:flex-none cursor-pointer"
+              >
+                Siguiente
+                <ArrowRight className="h-4 w-4" />
               </button>
-              <button type="button" onClick={handleLoadExample} className="py-1 underline hover:text-slate-700 cursor-pointer">
-                Ver un ejemplo
+            ) : (
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isExporting}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 sm:hidden cursor-pointer"
+              >
+                {isExporting ? 'Preparando…' : 'Descargar Excel'}
               </button>
-            </div>
-
-            {/* Sticky bottom navigation on mobile, normal footer on desktop */}
-            <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3.5 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur-xs sm:static sm:mt-6 sm:border-t sm:bg-transparent sm:px-0 sm:pt-5 sm:pb-0 sm:shadow-none">
-              <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => goToStep(stepIndex - 1)}
-                  disabled={stepIndex === 0}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white sm:flex-none cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Anterior
-                </button>
-
-                {!isLastStep ? (
-                  <button
-                    type="button"
-                    onClick={() => goToStep(stepIndex + 1)}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 sm:flex-none cursor-pointer"
-                  >
-                    Siguiente
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    disabled={isExporting}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 sm:hidden cursor-pointer"
-                  >
-                    {isExporting ? 'Preparando…' : 'Descargar Excel'}
-                  </button>
-                )}
-              </div>
-            </footer>
-          </>
-        )}
+            )}
+          </div>
+        </footer>
       </main>
 
+      <ChatAssistant
+        data={data}
+        issues={issues}
+        isExporting={isExporting}
+        onChange={setData}
+        onDownload={handleDownload}
+        onSwitchToForm={() => goToStep(STEPS.length - 1)}
+      />
+
       {toast && (
-        <div className="fixed right-3.5 bottom-20 left-3.5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg sm:right-5 sm:bottom-5 sm:left-auto sm:max-w-sm">
+        <div className="fixed right-24 bottom-20 left-3.5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg sm:right-auto sm:bottom-6 sm:left-6 sm:max-w-sm">
           <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
           <span>{toast}</span>
         </div>

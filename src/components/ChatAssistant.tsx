@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   AlertCircle,
-  Bot,
   CheckCircle2,
   FileSpreadsheet,
   Pencil,
@@ -11,6 +10,7 @@ import {
   SlidersHorizontal,
   Undo2,
   User,
+  X,
 } from 'lucide-react';
 import type { BitacoraData, ValidationIssue } from '../types/bitacora';
 import type { SelectOption } from '../types/ui';
@@ -25,12 +25,22 @@ import {
 } from '../utils/chatFlow';
 import { formatDisplayDate, getBusinessDaysInRange } from '../utils/colombiaHolidays';
 import { confirmAction } from '../utils/alerts';
+import { CHATBOT_NAME } from '../constants/chatbot';
+import {
+  CHATBOT_MOOD_LABEL,
+  CHATBOT_MOOD_SRC,
+  moodForStep,
+  reactionForAnswer,
+  type ChatMood,
+  type ChatReaction,
+} from '../utils/chatPersonality';
 
 interface ChatMessage {
   id: string;
   sender: 'bot' | 'user';
   text: string;
   hint?: string;
+  mood?: ChatMood;
 }
 
 interface ChatSnapshot {
@@ -74,6 +84,16 @@ interface ChatAssistantProps {
   onSwitchToForm: () => void;
 }
 
+function stepIdForPhase(phase: ChatPhase): string {
+  if (phase.type === 'static') return STATIC_CHAT_QUESTIONS[phase.index]?.id ?? 'static';
+  if (phase.type === 'arl') return ARL_AND_CLOSING_QUESTIONS[phase.index]?.id ?? 'done';
+  return phase.type;
+}
+
+function botMessage(text: string, mood: ChatMood, hint?: string): ChatMessage {
+  return { id: createMessageId(), sender: 'bot', text, hint, mood };
+}
+
 function createMessageId(): string {
   return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -105,8 +125,8 @@ function getPromptForPhase(phase: ChatPhase, data: BitacoraData): {
     const count = data.activities.length;
     const prompt =
       count === 0
-        ? `Ahora vamos con tus actividades. En este período hay ${businessDays.length} días de trabajo. ¿Quieres agregar tu primera actividad?`
-        : `Llevas ${count} actividad(es) registrada(s). ¿Quieres agregar otra actividad o continuamos con ARL y firmas?`;
+        ? `Ahora lo bueno: tus actividades. Hay ${businessDays.length} días de trabajo. ¿Arrancamos con la primera?`
+        : `Ya van ${count}. ¿Otra más o saltamos a ARL y firmas?`;
     return {
       prompt,
       inputKind: 'choice',
@@ -189,7 +209,7 @@ function getPromptForPhase(phase: ChatPhase, data: BitacoraData): {
   }
 
   return {
-    prompt: '¡Listo! Ya terminamos todas las preguntas. Puedes descargar tu bitácora en Excel ahora mismo.',
+    prompt: '¡Terminamos! Ya puedes descargar tu bitácora en Excel.',
     inputKind: 'done',
   };
 }
@@ -205,13 +225,9 @@ export function ChatAssistant({
   const firstPrompt = getPromptForPhase({ type: 'static', index: 0 }, data);
   const [phase, setPhase] = useState<ChatPhase>({ type: 'static', index: 0 });
   const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: createMessageId(),
-      sender: 'bot',
-      text: firstPrompt.prompt,
-      hint: firstPrompt.hint,
-    },
+    botMessage(firstPrompt.prompt, 'wave', firstPrompt.hint),
   ]);
+  const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState<string>(firstPrompt.suggestedValue ?? '');
   const [history, setHistory] = useState<ChatSnapshot[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -223,10 +239,27 @@ export function ChatAssistant({
   );
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, phase]);
+    if (isOpen) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, phase, isOpen]);
 
-  const advanceToPhase = (nextPhase: ChatPhase, updatedData: BitacoraData, extraBotNote?: string) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  const advanceToPhase = (
+    nextPhase: ChatPhase,
+    updatedData: BitacoraData,
+    reaction?: ChatReaction
+  ) => {
     // Auto-skip conditional ARL questions when not needed
     let resolvedPhase = nextPhase;
     if (resolvedPhase.type === 'arl') {
@@ -242,20 +275,16 @@ export function ChatAssistant({
     }
 
     const nextPrompt = getPromptForPhase(resolvedPhase, updatedData);
+    const questionMood = moodForStep(stepIdForPhase(resolvedPhase));
     setPhase(resolvedPhase);
     setInputValue(nextPrompt.suggestedValue ?? '');
 
     setMessages((prev) => {
       const additions: ChatMessage[] = [];
-      if (extraBotNote) {
-        additions.push({ id: createMessageId(), sender: 'bot', text: extraBotNote });
+      if (reaction) {
+        additions.push(botMessage(reaction.text, reaction.mood));
       }
-      additions.push({
-        id: createMessageId(),
-        sender: 'bot',
-        text: nextPrompt.prompt,
-        hint: nextPrompt.hint,
-      });
+      additions.push(botMessage(nextPrompt.prompt, questionMood, nextPrompt.hint));
       return [...prev, ...additions];
     });
   };
@@ -291,36 +320,45 @@ export function ChatAssistant({
       const updated = q.applyAnswer(data, trimmed);
       onChange(() => updated);
 
+      const reaction = reactionForAnswer(q.id, trimmed);
       const nextIndex = phase.index + 1;
       if (nextIndex < STATIC_CHAT_QUESTIONS.length) {
-        advanceToPhase({ type: 'static', index: nextIndex }, updated);
+        advanceToPhase({ type: 'static', index: nextIndex }, updated, reaction);
       } else {
-        advanceToPhase({ type: 'activity_gate' }, updated);
+        advanceToPhase({ type: 'activity_gate' }, updated, reaction);
       }
       return;
     }
 
     if (phase.type === 'activity_gate') {
+      const reaction = reactionForAnswer(trimmed === 'ADD' ? 'activity_add' : 'activity_continue', trimmed);
       if (trimmed === 'ADD') {
-        advanceToPhase({ type: 'activity_start' }, data);
+        advanceToPhase({ type: 'activity_start' }, data, reaction);
       } else {
-        advanceToPhase({ type: 'arl', index: 0 }, data);
+        advanceToPhase({ type: 'arl', index: 0 }, data, reaction);
       }
       return;
     }
 
     if (phase.type === 'activity_start') {
-      advanceToPhase({ type: 'activity_end', startDate: trimmed }, data);
+      advanceToPhase(
+        { type: 'activity_end', startDate: trimmed },
+        data,
+        reactionForAnswer('activity_start', trimmed)
+      );
       return;
     }
 
     if (phase.type === 'activity_end') {
       const endDate = trimmed < phase.startDate ? phase.startDate : trimmed;
-      const holidayNote = buildHolidayFeedback(phase.startDate, endDate) ?? undefined;
+      const holidayNote = buildHolidayFeedback(phase.startDate, endDate);
+      const reaction: ChatReaction = holidayNote
+        ? { mood: 'shock', text: holidayNote }
+        : reactionForAnswer('activity_end', trimmed);
       advanceToPhase(
         { type: 'activity_desc', startDate: phase.startDate, endDate },
         data,
-        holidayNote
+        reaction
       );
       return;
     }
@@ -333,7 +371,8 @@ export function ChatAssistant({
           endDate: phase.endDate,
           description: trimmed,
         },
-        data
+        data,
+        reactionForAnswer('activity_desc', trimmed)
       );
       return;
     }
@@ -347,7 +386,8 @@ export function ChatAssistant({
           description: phase.description,
           evidence: trimmed,
         },
-        data
+        data,
+        reactionForAnswer('activity_evidence', trimmed)
       );
       return;
     }
@@ -362,7 +402,8 @@ export function ChatAssistant({
           evidence: phase.evidence,
           competency: trimmed,
         },
-        data
+        data,
+        reactionForAnswer('activity_competency', trimmed)
       );
       return;
     }
@@ -381,11 +422,14 @@ export function ChatAssistant({
         activities: [...data.activities, newActivity],
       };
       onChange(() => updated);
-      advanceToPhase(
-        { type: 'activity_gate' },
-        updated,
-        `Actividad #${updated.activities.length} guardada.`
-      );
+      const saved = reactionForAnswer('activity_saved', String(updated.activities.length));
+      const note = trimmed
+        ? reactionForAnswer('activity_observations', trimmed)
+        : reactionForAnswer('activity_observations_skip', '');
+      advanceToPhase({ type: 'activity_gate' }, updated, {
+        mood: 'cheer',
+        text: `${saved.text} ${note.text}`,
+      });
       return;
     }
 
@@ -393,7 +437,11 @@ export function ChatAssistant({
       const q = ARL_AND_CLOSING_QUESTIONS[phase.index];
       const updated = q.applyAnswer(data, trimmed);
       onChange(() => updated);
-      advanceToPhase({ type: 'arl', index: phase.index + 1 }, updated);
+      advanceToPhase(
+        { type: 'arl', index: phase.index + 1 },
+        updated,
+        reactionForAnswer(q.id, trimmed)
+      );
     }
   };
 
@@ -416,14 +464,7 @@ export function ChatAssistant({
     setPhase(startPhase);
     setInputValue(startPrompt.suggestedValue ?? '');
     setHistory([]);
-    setMessages([
-      {
-        id: createMessageId(),
-        sender: 'bot',
-        text: startPrompt.prompt,
-        hint: startPrompt.hint,
-      },
-    ]);
+    setMessages([botMessage(startPrompt.prompt, 'wave', startPrompt.hint)]);
   };
 
   const handleUndoLastStep = () => {
@@ -450,10 +491,12 @@ export function ChatAssistant({
     const gatePrompt = getPromptForPhase(gatePhase, data);
     setPhase(gatePhase);
     setInputValue('');
+    const jump = reactionForAnswer('skip_to_activities', '');
     setMessages((prev) => [
       ...prev,
       { id: createMessageId(), sender: 'user', text: 'Ir directo a actividades' },
-      { id: createMessageId(), sender: 'bot', text: gatePrompt.prompt, hint: gatePrompt.hint },
+      botMessage(jump.text, jump.mood),
+      botMessage(gatePrompt.prompt, moodForStep('activity_gate'), gatePrompt.hint),
     ]);
   };
 
@@ -467,198 +510,282 @@ export function ChatAssistant({
           ? totalSteps
           : STATIC_CHAT_QUESTIONS.length + 1;
 
+  const conversationMood = useMemo<ChatMood>(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.sender === 'bot' && message.mood) return message.mood;
+    }
+    return 'wave';
+  }, [messages]);
+  const launcherMood: ChatMood = isOpen ? conversationMood : 'wave';
+
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-2xl">
-      {/* Chat header */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-slate-50 px-3.5 py-3 sm:px-5 sm:py-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white sm:h-9 sm:w-9">
-            <Bot className="h-4 w-4 sm:h-5 sm:w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-slate-900">Asistente interactivo</h2>
-            <p className="text-xs text-slate-500">
-              Paso {currentStepProgress} de {totalSteps}
-            </p>
-          </div>
-        </div>
+    <>
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-label={`${CHATBOT_NAME}, asistente de bitácoras`}
+          className="animate-chatbot-pop fixed inset-x-2 z-50 flex max-h-[min(34rem,calc(100dvh-9.5rem-env(safe-area-inset-bottom,0px)))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-6 sm:bottom-28 sm:w-[420px] sm:max-w-[calc(100vw-3rem)] sm:max-h-[min(36rem,calc(100dvh-8rem))]"
+        >
+          {/* Chat header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-3 sm:px-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="relative shrink-0">
+                <img
+                  key={conversationMood}
+                  src={CHATBOT_MOOD_SRC[conversationMood]}
+                  alt={`${CHATBOT_NAME} ${CHATBOT_MOOD_LABEL[conversationMood]}`}
+                  className="animate-chatbot-mood h-9 w-9 rounded-full object-cover object-top ring-2 ring-emerald-500/30 sm:h-10 sm:w-10"
+                />
+                <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-semibold text-slate-900">{CHATBOT_NAME}</h2>
+                <p className="text-xs text-slate-500">
+                  Paso {currentStepProgress} de {totalSteps}
+                </p>
+              </div>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {history.length > 0 && (
-            <button
-              type="button"
-              onClick={handleUndoLastStep}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
-              title="Volver a la pregunta anterior para corregir tu respuesta"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              Devolver
-            </button>
-          )}
-          {phase.type === 'static' && data.apprentice.fullName && (
-            <button
-              type="button"
-              onClick={handleSkipToActivities}
-              className="min-h-[36px] rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
-            >
-              A actividades
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleRestartChat}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Reiniciar</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Messages area */}
-      <div className="h-[calc(100dvh-285px)] min-h-[320px] max-h-[520px] space-y-3 overflow-y-auto bg-slate-50/50 p-3.5 sm:h-[460px] sm:p-5">
-        {messages.map((msg, msgIndex) => {
-          const isBot = msg.sender === 'bot';
-          const isLastUserMessage =
-            !isBot &&
-            history.length > 0 &&
-            messages.slice(msgIndex + 1).every((nextMsg) => nextMsg.sender === 'bot');
-
-          return (
-            <div
-              key={msg.id}
-              className={`flex items-end gap-2.5 ${isBot ? 'justify-start' : 'justify-end'}`}
-            >
-              {isBot && (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                  <Bot className="h-4 w-4" />
-                </div>
-              )}
-              {isLastUserMessage && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {history.length > 0 && (
                 <button
                   type="button"
                   onClick={handleUndoLastStep}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 cursor-pointer"
-                  title="Editar esta respuesta"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  title="Volver a la pregunta anterior para corregir tu respuesta"
                 >
-                  <Pencil className="h-3 w-3" />
-                  Editar
+                  <Undo2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Devolver</span>
                 </button>
               )}
-              <div
-                className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
-                  isBot
-                    ? 'rounded-bl-sm border border-slate-200 bg-white text-slate-800'
-                    : 'rounded-br-sm bg-emerald-600 text-white'
-                }`}
+              {phase.type === 'static' && data.apprentice.fullName && (
+                <button
+                  type="button"
+                  onClick={handleSkipToActivities}
+                  className="min-h-[34px] rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                >
+                  A actividades
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRestartChat}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                title="Reiniciar conversación"
               >
-                <p className="whitespace-pre-line">{msg.text}</p>
-                {msg.hint && <p className="mt-1 text-xs text-slate-500">{msg.hint}</p>}
-              </div>
-              {!isBot && (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
-                  <User className="h-4 w-4" />
-                </div>
-              )}
-            </div>
-          );
-        })}
-
-        {/* Final download card inside chat */}
-        {phase.type === 'done' && (
-          <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-            <div className="flex items-start gap-3">
-              {errorCount === 0 ? (
-                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
-              ) : (
-                <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
-              )}
-              <div className="flex-1">
-                <h3 className="text-base font-semibold text-slate-900">
-                  Bitácora N° {String(data.bitacoraNumber).padStart(2, '0')} lista
-                </h3>
-                <p className="mt-1 text-sm text-slate-700">
-                  {errorCount === 0
-                    ? 'Todos los datos obligatorios están completos.'
-                    : `Hay ${errorCount} punto(s) por revisar (por ejemplo días hábiles faltantes o campos vacíos). Puedes revisarlos en el formulario o descargar el Excel de una vez.`}
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    onClick={onDownload}
-                    disabled={isExporting}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
-                  >
-                    <FileSpreadsheet className="h-4 w-4" />
-                    {isExporting ? 'Preparando archivo…' : 'Descargar bitácora en Excel'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSwitchToForm}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                    Revisar en el formulario
-                  </button>
-                </div>
-              </div>
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Minimizar asistente"
+                title="Minimizar asistente"
+                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </div>
-        )}
 
-        <div ref={bottomRef} />
-      </div>
+          {/* Messages area */}
+          <div className="min-h-[260px] flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-3.5 sm:max-h-[420px] sm:p-4">
+            {messages.map((msg, msgIndex) => {
+              const isBot = msg.sender === 'bot';
+              const isLastUserMessage =
+                !isBot &&
+                history.length > 0 &&
+                messages.slice(msgIndex + 1).every((nextMsg) => nextMsg.sender === 'bot');
 
-      {/* Answer composer */}
-      {phase.type !== 'done' && (
-        <div className="border-t border-slate-200 bg-white p-3 sm:p-4">
-          {currentPrompt.inputKind === 'choice' && currentPrompt.options ? (
-            <div className="flex max-h-48 flex-col gap-2 overflow-y-auto sm:max-h-none sm:flex-row sm:flex-wrap">
-              {currentPrompt.options.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => handleAnswer(opt.value, opt.label)}
-                  className="min-h-[44px] w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-left text-sm font-medium text-emerald-900 transition hover:bg-emerald-100 sm:w-auto cursor-pointer"
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex items-end gap-2 ${isBot ? 'justify-start' : 'justify-end'}`}
                 >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <input
-                type={currentPrompt.inputKind === 'date' ? 'date' : currentPrompt.inputKind}
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder={currentPrompt.placeholder ?? 'Escribe tu respuesta…'}
-                autoFocus
-                className="min-h-[44px] w-full flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 sm:text-sm"
-              />
-              <div className="flex gap-2">
-                {currentPrompt.optional && (
-                  <button
-                    type="button"
-                    onClick={() => handleAnswer('', 'Sin observaciones')}
-                    className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 sm:flex-none cursor-pointer"
+                  {isBot && (
+                    <img
+                      src={CHATBOT_MOOD_SRC[msg.mood ?? 'wave']}
+                      alt={CHATBOT_NAME}
+                      className="h-7 w-7 shrink-0 rounded-full object-cover object-top ring-1 ring-slate-200"
+                    />
+                  )}
+                  {isLastUserMessage && (
+                    <button
+                      type="button"
+                      onClick={handleUndoLastStep}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 cursor-pointer"
+                      title="Editar esta respuesta"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Editar
+                    </button>
+                  )}
+                  <div
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${
+                      isBot
+                        ? 'rounded-bl-sm border border-slate-200 bg-white text-slate-800'
+                        : 'rounded-br-sm bg-emerald-600 text-white'
+                    }`}
                   >
-                    Omitir
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={!inputValue.trim() && !currentPrompt.optional}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 sm:flex-none cursor-pointer"
-                >
-                  Enviar
-                  <Send className="h-4 w-4" />
-                </button>
+                    <p className="whitespace-pre-line">{msg.text}</p>
+                    {msg.hint && <p className="mt-1 text-xs text-slate-500">{msg.hint}</p>}
+                  </div>
+                  {!isBot && (
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+                      <User className="h-4 w-4" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Final download card inside chat */}
+            {phase.type === 'done' && (
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                <div className="flex items-start gap-3">
+                  {errorCount === 0 ? (
+                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                  )}
+                  <div className="flex-1">
+                    <h3 className="text-base font-semibold text-slate-900">
+                      Bitácora N° {String(data.bitacoraNumber).padStart(2, '0')} lista
+                    </h3>
+                    <p className="mt-1 text-sm text-slate-700">
+                      {errorCount === 0
+                        ? 'Todos los datos obligatorios están completos.'
+                        : `Hay ${errorCount} punto(s) por revisar (por ejemplo días hábiles faltantes o campos vacíos). Puedes revisarlos en el formulario o descargar el Excel de una vez.`}
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={onDownload}
+                        disabled={isExporting}
+                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                      >
+                        <FileSpreadsheet className="h-4 w-4" />
+                        {isExporting ? 'Preparando archivo…' : 'Descargar Excel'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsOpen(false);
+                          onSwitchToForm();
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <SlidersHorizontal className="h-4 w-4" />
+                        Revisar en formulario
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </form>
+            )}
+
+            <div ref={bottomRef} />
+          </div>
+
+          {/* Answer composer */}
+          {phase.type !== 'done' && (
+            <div className="border-t border-slate-200 bg-white p-3">
+              {currentPrompt.inputKind === 'choice' && currentPrompt.options ? (
+                <div className="flex max-h-40 flex-col gap-2 overflow-y-auto sm:flex-row sm:flex-wrap">
+                  {currentPrompt.options.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleAnswer(opt.value, opt.label)}
+                      className="min-h-[40px] w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left text-sm font-medium text-emerald-900 transition hover:bg-emerald-100 sm:w-auto cursor-pointer"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+                  <input
+                    type={currentPrompt.inputKind === 'date' ? 'date' : currentPrompt.inputKind}
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder={currentPrompt.placeholder ?? 'Escribe tu respuesta…'}
+                    autoFocus
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 sm:text-sm"
+                  />
+                  <div className="flex gap-2">
+                    {currentPrompt.optional && (
+                      <button
+                        type="button"
+                        onClick={() => handleAnswer('', 'Sin observaciones')}
+                        className="min-h-[40px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Omitir
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={!inputValue.trim() && !currentPrompt.optional}
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
+                    >
+                      Enviar
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
         </div>
       )}
-    </div>
+
+      {/* Floating interactive avatar launcher */}
+      <div className="fixed right-3 z-40 flex flex-col items-end gap-2 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-6 sm:flex-row sm:items-end sm:gap-2.5">
+        {!isOpen && (
+          <div className="pointer-events-none max-w-[11.5rem] rounded-2xl rounded-br-sm border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-medium leading-snug text-slate-700 shadow-lg backdrop-blur-xs sm:max-w-none sm:px-3.5">
+            <span className="sm:hidden">¡Hola! Soy {CHATBOT_NAME}.</span>
+            <span className="hidden sm:inline">
+              ¡Hola! Soy {CHATBOT_NAME}. ¿Te ayudo con tu bitácora?
+            </span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-label={isOpen ? `Cerrar a ${CHATBOT_NAME}` : `Abrir a ${CHATBOT_NAME}`}
+          aria-expanded={isOpen}
+          title={isOpen ? `Minimizar a ${CHATBOT_NAME}` : `Hablar con ${CHATBOT_NAME}`}
+          className={`group relative h-14 w-14 shrink-0 rounded-full p-0 transition-transform duration-300 hover:scale-110 hover:-rotate-3 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 sm:h-[72px] sm:w-[72px] cursor-pointer ${
+            isOpen ? '' : 'animate-chatbot-float'
+          }`}
+        >
+          {!isOpen && (
+            <span
+              aria-hidden="true"
+              className="absolute -inset-1 rounded-full bg-indigo-500/25 blur-sm transition-opacity duration-300 group-hover:bg-indigo-500/40"
+            />
+          )}
+          <img
+            key={launcherMood}
+            src={CHATBOT_MOOD_SRC[launcherMood]}
+            alt={CHATBOT_NAME}
+            draggable={false}
+            className={`animate-chatbot-mood relative h-full w-full rounded-full object-cover object-top shadow-xl ring-[3px] transition-all duration-300 ${
+              isOpen
+                ? 'ring-emerald-500 brightness-95'
+                : 'ring-white group-hover:ring-indigo-300'
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className={`absolute right-0.5 bottom-0.5 h-4 w-4 rounded-full ring-2 ring-white transition-colors ${
+              isOpen ? 'bg-slate-700' : 'bg-emerald-500'
+            }`}
+          />
+        </button>
+      </div>
+    </>
   );
 }

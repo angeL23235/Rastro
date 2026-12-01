@@ -33,3 +33,30 @@ export async function confirmAction({
 
   return result.isConfirmed;
 }
+
+export type ExcelImportChoice = 'next_quincena' | 'keep_all' | 'cancel';
+
+/**
+ * Lets the user choose whether to reuse only recurring fields for the next quincena
+ * or also import existing activities from an uploaded .xlsx bitácora.
+ */
+export async function chooseExcelImportMode(fileName: string): Promise<ExcelImportChoice> {
+  const result = await Swal.fire({
+    title: '¿Cómo quieres cargar este Excel?',
+    text: `Archivo: ${fileName}`,
+    icon: 'question',
+    showDenyButton: true,
+    showCancelButton: true,
+    confirmButtonText: 'Siguiente quincena (solo datos fijos)',
+    denyButtonText: 'Cargar todo (incluyendo actividades)',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#059669',
+    denyButtonColor: '#0f172a',
+    cancelButtonColor: '#64748b',
+  });
+
+  if (result.isConfirmed) return 'next_quincena';
+  if (result.isDenied) return 'keep_all';
+  return 'cancel';
+}
+

@@ -45,7 +45,7 @@ export interface ChatQuestion {
 export const STATIC_CHAT_QUESTIONS: ChatQuestion[] = [
   {
     id: 'bitacoraNumber',
-    prompt: '¡Hola! Vamos a llenar tu bitácora paso a paso. ¿Qué número de bitácora es esta?',
+    prompt: '¡Hola! Soy Angel ML. Vamos a llenar tu bitácora paso a paso. ¿Qué número de bitácora es esta?',
     hint: 'Por ejemplo: 1, 2, 6…',
     inputKind: 'text',
     placeholder: 'Ej.: 6',
