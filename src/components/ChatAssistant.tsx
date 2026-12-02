@@ -797,10 +797,12 @@ export function ChatAssistant({
         </div>
       )}
 
-      {/* Floating interactive avatar launcher */}
-      <div className="fixed right-3 z-40 flex flex-col items-end gap-2 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-6 sm:flex-row sm:items-end sm:gap-2.5">
+      {/* Floating interactive avatar launcher.
+          pointer-events-none on the wrapper so the greeting bubble never blocks
+          the form footer buttons (Anterior / Siguiente) underneath. */}
+      <div className="pointer-events-none fixed right-3 z-40 flex flex-col items-end gap-2 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-6">
         {!isOpen && (
-          <div className="pointer-events-none max-w-[11.5rem] rounded-2xl rounded-br-sm border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-medium leading-snug text-slate-700 shadow-lg backdrop-blur-xs sm:max-w-none sm:px-3.5 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200">
+          <div className="max-w-[12rem] rounded-2xl rounded-br-sm border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-medium leading-snug text-slate-700 shadow-lg backdrop-blur-xs sm:max-w-[14rem] sm:px-3.5 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200">
             <span className="sm:hidden">¡Hola! Soy {CHATBOT_NAME}.</span>
             <span className="hidden sm:inline">
               ¡Hola! Soy {CHATBOT_NAME}. ¿Te ayudo con tu bitácora?
@@ -814,7 +816,7 @@ export function ChatAssistant({
           aria-label={isOpen ? `Cerrar a ${CHATBOT_NAME}` : `Abrir a ${CHATBOT_NAME}`}
           aria-expanded={isOpen}
           title={isOpen ? `Minimizar a ${CHATBOT_NAME}` : `Hablar con ${CHATBOT_NAME}`}
-          className={`group relative h-14 w-14 shrink-0 rounded-full p-0 transition-transform duration-300 hover:scale-110 hover:-rotate-3 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 sm:h-[72px] sm:w-[72px] cursor-pointer ${
+          className={`pointer-events-auto group relative h-14 w-14 shrink-0 rounded-full p-0 transition-transform duration-300 hover:scale-110 hover:-rotate-3 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 sm:h-[72px] sm:w-[72px] cursor-pointer ${
             isOpen ? '' : 'animate-chatbot-float'
           }`}
         >
