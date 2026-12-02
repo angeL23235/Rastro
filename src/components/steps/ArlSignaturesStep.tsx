@@ -127,7 +127,7 @@ export function ArlSignaturesStep({ data, onChange }: StepProps) {
 
       <SectionCard
         title="Fecha de entrega y firmas"
-        description="Los nombres aparecerán en el documento. Subir las firmas como imagen es opcional."
+        description="Si subes una imagen de firma, esa imagen reemplaza el nombre en texto dentro del Excel."
       >
         <TextField
           type="date"

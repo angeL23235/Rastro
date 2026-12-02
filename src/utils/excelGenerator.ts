@@ -176,6 +176,33 @@ function getImageExtensionFromDataUrl(dataUrl: string): 'png' | 'jpeg' {
   return 'png';
 }
 
+type SignatureBoxSide = 'left' | 'right';
+
+/**
+ * Places a signature image centered and enlarged inside the left (B:E) or right (H:I) signature box.
+ */
+function placeCenteredSignatureImage(
+  workbook: ExcelJS.Workbook,
+  sheet: ExcelJS.Worksheet,
+  dataUrl: string,
+  excelRowNumber: number,
+  side: SignatureBoxSide
+): void {
+  const imageId = workbook.addImage({
+    base64: dataUrl,
+    extension: getImageExtensionFromDataUrl(dataUrl),
+  });
+
+  // 0-indexed floating anchors. Left box = B:E, right box = H:I.
+  const colStart = side === 'left' ? 1.55 : 7.25;
+  const rowStart = excelRowNumber - 1 + 0.1;
+
+  sheet.addImage(imageId, {
+    tl: { col: colStart, row: rowStart },
+    ext: { width: side === 'left' ? 280 : 250, height: 72 },
+  });
+}
+
 export async function generateBitacoraExcel(data: BitacoraData): Promise<void> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Generador de Bitácoras SENA';
@@ -576,30 +603,36 @@ export async function generateBitacoraExcel(data: BitacoraData): Promise<void> {
   currentRow += 1;
 
   // Signature Row 1: Apprentice Signature + Delivery Date
-  const sigRow1ImageStart = currentRow;
-  sheet.getRow(currentRow).height = 38;
-  styleMergedCell(sheet, `B${currentRow}:E${currentRow}`, data.signatures.apprenticeName, {
-    font: FONT_DATA,
-    horizontal: 'center',
-    vertical: 'bottom',
-  });
+  // If a signature image exists, hide the plain-text name and only show the image.
+  const hasApprenticeSignature = Boolean(data.signatures.apprenticeSignatureDataUrl);
+  const sigRow1 = currentRow;
+  sheet.getRow(currentRow).height = hasApprenticeSignature ? 78 : 38;
+  styleMergedCell(
+    sheet,
+    `B${currentRow}:E${currentRow}`,
+    hasApprenticeSignature ? '' : data.signatures.apprenticeName,
+    {
+      font: FONT_DATA,
+      horizontal: 'center',
+      vertical: 'middle',
+    }
+  );
   styleMergedCell(sheet, `F${currentRow}:G${currentRow}`, '', { font: FONT_DATA, border: false });
   styleMergedCell(sheet, `H${currentRow}:I${currentRow}`, toExcelDate(data.signatures.deliveryDate), {
     font: FONT_DATA,
     horizontal: 'center',
-    vertical: 'bottom',
+    vertical: 'middle',
     numFmt: 'dd/mm/yyyy',
   });
 
   if (data.signatures.apprenticeSignatureDataUrl) {
-    const imgId = workbook.addImage({
-      base64: data.signatures.apprenticeSignatureDataUrl,
-      extension: getImageExtensionFromDataUrl(data.signatures.apprenticeSignatureDataUrl),
-    });
-    sheet.addImage(imgId, {
-      tl: { col: 2.2, row: sigRow1ImageStart - 1 + 0.08 },
-      ext: { width: 130, height: 34 },
-    });
+    placeCenteredSignatureImage(
+      workbook,
+      sheet,
+      data.signatures.apprenticeSignatureDataUrl,
+      sigRow1,
+      'left'
+    );
   }
   currentRow += 1;
 
@@ -620,38 +653,49 @@ export async function generateBitacoraExcel(data: BitacoraData): Promise<void> {
   currentRow += 1;
 
   // Signature Row 2: Instructor Signature + Co-formador Signature
-  const sigRow2ImageStart = currentRow;
-  sheet.getRow(currentRow).height = 38;
-  styleMergedCell(sheet, `B${currentRow}:E${currentRow}`, data.signatures.instructorName, {
-    font: FONT_DATA,
-    horizontal: 'center',
-    vertical: 'bottom',
-  });
-  styleMergedCell(sheet, `H${currentRow}:I${currentRow}`, data.signatures.supervisorName, {
-    font: FONT_DATA,
-    horizontal: 'center',
-    vertical: 'bottom',
-  });
+  const hasInstructorSignature = Boolean(data.signatures.instructorSignatureDataUrl);
+  const hasSupervisorSignature = Boolean(data.signatures.supervisorSignatureDataUrl);
+  const sigRow2 = currentRow;
+  sheet.getRow(currentRow).height =
+    hasInstructorSignature || hasSupervisorSignature ? 78 : 38;
+  styleMergedCell(
+    sheet,
+    `B${currentRow}:E${currentRow}`,
+    hasInstructorSignature ? '' : data.signatures.instructorName,
+    {
+      font: FONT_DATA,
+      horizontal: 'center',
+      vertical: 'middle',
+    }
+  );
+  styleMergedCell(
+    sheet,
+    `H${currentRow}:I${currentRow}`,
+    hasSupervisorSignature ? '' : data.signatures.supervisorName,
+    {
+      font: FONT_DATA,
+      horizontal: 'center',
+      vertical: 'middle',
+    }
+  );
 
   if (data.signatures.instructorSignatureDataUrl) {
-    const imgId = workbook.addImage({
-      base64: data.signatures.instructorSignatureDataUrl,
-      extension: getImageExtensionFromDataUrl(data.signatures.instructorSignatureDataUrl),
-    });
-    sheet.addImage(imgId, {
-      tl: { col: 2.2, row: sigRow2ImageStart - 1 + 0.08 },
-      ext: { width: 130, height: 34 },
-    });
+    placeCenteredSignatureImage(
+      workbook,
+      sheet,
+      data.signatures.instructorSignatureDataUrl,
+      sigRow2,
+      'left'
+    );
   }
   if (data.signatures.supervisorSignatureDataUrl) {
-    const imgId = workbook.addImage({
-      base64: data.signatures.supervisorSignatureDataUrl,
-      extension: getImageExtensionFromDataUrl(data.signatures.supervisorSignatureDataUrl),
-    });
-    sheet.addImage(imgId, {
-      tl: { col: 7.3, row: sigRow2ImageStart - 1 + 0.08 },
-      ext: { width: 130, height: 34 },
-    });
+    placeCenteredSignatureImage(
+      workbook,
+      sheet,
+      data.signatures.supervisorSignatureDataUrl,
+      sigRow2,
+      'right'
+    );
   }
   currentRow += 1;
 
