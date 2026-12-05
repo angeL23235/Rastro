@@ -84,7 +84,7 @@ export function PersonalStep({ data, onChange }: StepProps) {
           <TextField
             className="sm:col-span-2"
             label="Nombre completo"
-            placeholder="Ej.: DANIELA ANDREA GÓMEZ CARTAGENA"
+            placeholder="Ej.: JOSE RAMIREZ GOMEZ"
             value={data.apprentice.fullName}
             uppercase
             onChange={(value) => updateApprentice({ fullName: value })}

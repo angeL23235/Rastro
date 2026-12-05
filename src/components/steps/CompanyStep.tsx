@@ -24,14 +24,14 @@ export function CompanyStep({ data, onChange }: StepProps) {
           <TextField
             className="sm:col-span-2"
             label="Nombre de la empresa"
-            placeholder="Ej.: CHAMELA S.A.S."
+            placeholder="Ej.: NVIDIA"
             value={data.company.name}
             uppercase
             onChange={(value) => updateCompany({ name: value })}
           />
           <TextField
             label="NIT"
-            placeholder="Ej.: 800072618-1"
+            placeholder="Ej.: 800072345-1"
             value={data.company.nit}
             onChange={(value) => updateCompany({ nit: value })}
           />
@@ -51,14 +51,14 @@ export function CompanyStep({ data, onChange }: StepProps) {
           <TextField
             className="sm:col-span-2"
             label="Nombre completo (con sus dos apellidos)"
-            placeholder="Ej.: JULIANA PALACIOS RUIZ"
+            placeholder="Ej.: JUAN CUERVO"
             value={data.supervisor.fullName}
             uppercase
             onChange={(value) => updateSupervisor({ fullName: value })}
           />
           <TextField
             label="Cargo"
-            placeholder="Ej.: Directora de producción"
+            placeholder="Ej.: Gerente general"
             value={data.supervisor.role}
             onChange={(value) => updateSupervisor({ role: value })}
           />
@@ -82,7 +82,7 @@ export function CompanyStep({ data, onChange }: StepProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Nombre completo"
-            placeholder="Ej.: EMERIO CORREA CORREA"
+            placeholder="Ej.: EDWIN ALFONSO CORREA"
             value={data.instructor.fullName}
             uppercase
             onChange={(value) => updateInstructor({ fullName: value })}
